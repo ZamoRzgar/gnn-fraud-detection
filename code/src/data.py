@@ -2,7 +2,8 @@
 
 The datasets (heterogeneous multi-relation graphs, stored as .mat files) are
 distributed with CARE-GNN: https://github.com/YingtongDou/CARE-GNN
-The .mat files (YelpChi.mat, Amazon.mat) live under ../data/ (gitignored).
+The .mat files (YelpChi.mat, Amazon.mat) live under ../data/ and are tracked
+with Git LFS.
 
 Each .mat holds: 'features' (sparse CSR node features), 'label' (1 = fraud),
 relation adjacency matrices (yelp: net_rur/net_rsr/net_rtr; amazon:

@@ -56,7 +56,8 @@ GB of RAM.
     registered as `ours_v2` — the main model going forward. Its filter
     keep-ratio ρ (`keep_ratio`) is tunable from the CLI (`--rho`).
   - `build_model(name, in_dim)` is the single construction entry point
-    (`"gcn"`, `"semignn"`, `"ours"`).
+    (`"gcn"`, `"semignn"`, `"ours_v2"`, and the historical/ablation
+    variants `"ours"`, `"ours_nofilter"`, `"ours_nosampler"`).
 - `train.py` — argparse entry point (`python -m src.train --dataset …
   --model …`). Sets seeds, loads the dataset, builds the model, runs the
   training loop: classification loss is either `CrossEntropyLoss` or focal

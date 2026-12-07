@@ -1,8 +1,12 @@
 # GNN-based Fraud Detection
 
 **Topic:** Graph Neural Networks for Fraud/Anomaly Detection
-**Task type:** Graph mining — semi-supervised node classification (imbalanced, camouflage-robust)
-**Datasets:** YelpChi and Amazon fraud benchmarks (released with CARE-GNN)
+
+**Task:** Graph mining — semi-supervised node classification with class imbalance and camouflage
+
+**Datasets:** YelpChi and Amazon fraud benchmarks released with CARE-GNN
+
+**Final report:** Six pages in IEEE ICDM format (`report/main.pdf`)
 
 ## Course requirements
 
@@ -15,31 +19,67 @@
 | — Code | | with report |
 | Attendance | 10% | — |
 
-Final project must: pick a topic, survey **≥3 papers** from top venues
-(KDD, ICDM, SIGMOD, ICDE, VLDB; IEEE/ACM Transactions journals), identify a
-problem under the topic, propose a solution, and implement it on **two datasets**.
+The project surveys five papers, identifies class imbalance and camouflage as
+central problems, implements a proposed solution, and evaluates it on two
+datasets. FRAUDAR (KDD), SemiGNN (ICDM), and the IEEE TKDE graph-anomaly
+survey satisfy the three-paper requirement from the specified venues.
 
-## Problem
+## Final approach
 
-GNN fraud detectors struggle with (1) **extreme class imbalance** (fraudsters
-are <5% of nodes) and (2) **camouflage** (fraudsters mimic benign behavior,
-breaking homophily assumptions of standard GNNs).
+Ours-v2 is a multi-relation GNN with:
 
-## Proposed approach
+1. Label-supervised similarity scoring and top-ρ neighbor filtering for
+   camouflage resistance.
+2. A label-independent degree cap of 32 neighbors to bound computation.
+3. Dot-product attention within each relation, residual connections, and
+   learned attention across relations.
+4. Normalized inverse-frequency class-weighted cross-entropy for imbalance.
 
-Imbalance-aware GNN combining camouflage-resistant neighbor selection
-(CARE-GNN) with balanced neighborhood sampling (PC-GNN), trained with a
-semi-supervised objective (SemiGNN). Baselines: GCN, SemiGNN, CARE-GNN, PC-GNN.
-Metrics: AUROC, AUPRC, F1-macro.
+The original model also used PC-GNN-style fraud-boosted neighborhood
+sampling. Three-seed ablations showed no measurable benefit, so the final
+model removes it. Focal loss was also tested and rejected because it did not
+improve results consistently.
 
-## Papers
+## Main results
 
-See `papers/README.md` for the verified list and download links.
+Mean over training seeds 1, 7, and 42 with the same fixed data split:
+
+| Dataset | Model | AUROC | F1-macro |
+|---|---|---:|---:|
+| YelpChi | GCN | 0.5850 | 0.4434 |
+| YelpChi | SemiGNN | 0.8011 | 0.5397 |
+| YelpChi | **Ours-v2** | **0.8545** | **0.6956** |
+| Amazon | GCN | 0.8547 | 0.6208 |
+| Amazon | SemiGNN | **0.9588** | 0.8775 |
+| Amazon | Ours-v2 | 0.9443 | **0.9027** |
+
+The results are dataset-dependent: Ours-v2 leads on every reported YelpChi
+metric, while SemiGNN retains better Amazon AUROC/AUPRC and Ours-v2 has the
+best Amazon F1-macro. This is a research prototype, not a production fraud
+detection service.
+
+## Experiments and reproducibility
+
+`code/results/results.csv` contains 52 runs covering the main comparison,
+three-seed ablations, a sampling/class-weight interaction study, keep-ratio
+sensitivity, and focal loss. See `code/README.md` for setup and commands and
+`ARCHITECTURE.md` for implementation details.
+
+```bash
+cd code
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python verify_setup.py
+python -m src.table --meanstd
+```
 
 ## Layout
 
 ```
-papers/    paper PDFs + citations
-report/    6-page LaTeX report (IEEEtran / ICDM format) + references.bib
-code/      implementation (PyTorch + PyG), src/ with data/models/train/evaluate
+papers/        surveyed papers and verified citations
+report/        six-page LaTeX report, PDF, references, and report figure
+code/          PyTorch/PyG implementation, result log, and figure generation
+presentation/  final slide brief and figures generated from the result log
+PLANNING.md    original project schedule
+ARCHITECTURE.md data flow, models, training, and evaluation design
 ```

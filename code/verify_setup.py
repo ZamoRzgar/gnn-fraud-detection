@@ -14,7 +14,7 @@ from src.data import load_dataset
 from src.models import build_model
 from src.train import model_forward
 
-MODELS = ["gcn", "semignn", "ours", "ours_nofilter", "ours_nosampler"]
+MODELS = ["gcn", "semignn", "ours", "ours_nofilter", "ours_nosampler", "ours_v2"]
 
 for dataset in ["yelp", "amazon"]:
     data = load_dataset(dataset)
