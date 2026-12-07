@@ -34,22 +34,22 @@ Beijing, China}
 \maketitle
 
 \begin{abstract}
-Fraud detection in online services can be formulated as semi-supervised node
-classification on graphs, where fraudsters are heavily outnumbered and
-actively camouflage themselves among benign users. This report surveys
-representative graph-based fraud detection methods --- from the dense-block
-detector FRAUDAR to graph neural network (GNN) approaches such as SemiGNN,
-CARE-GNN, and PC-GNN --- and develops an imbalance-aware multi-relation GNN.
-The final model combines label-supervised similarity filtering, relation-wise
-attention, and class-weighted cross-entropy. It removes the balanced
-neighborhood sampler after controlled experiments show that the sampler adds
-no measurable benefit. On YelpChi, the final model outperforms SemiGNN across
-all reported metrics (0.8545 vs.\ 0.8011 AUROC, averaged over three seeds);
-on Amazon, it obtains the best F1-macro while SemiGNN retains better ranking
-metrics. Multi-seed ablations confirm that the similarity component drives
-the improvement. Additional sensitivity studies show robustness to the
-filtering ratio and that focal loss does not provide a consistent advantage.
-Code, configurations, and results are publicly available.
+Online fraud can be modelled as semi-supervised node classification on
+graphs. Fraudsters are greatly outnumbered and actively conceal themselves
+within non-fraudulent users. We review typical graph-based fraud detection
+methods such as the dense block detector FRAUDAR and graph neural networks
+(GNNs) including SemiGNN, CARE-GNN and PC-GNN. We further propose an
+imbalance-aware multi-relation GNN. Label-supervised similarity filtering,
+relation attention and class-weighted cross-entropy are incorporated.
+Following experimentation, the balanced neighbour sampler is no longer
+required as it has no discernible benefit. On YelpChi our model surpasses
+SemiGNN in all assessed criteria (mean AUROC 0.8545 vs.\ 0.8011, across
+three seeds). On Amazon it achieves the best F1-macro score but SemiGNN
+maintains superior ranking criteria. Multi-seed ablation demonstrates that
+similarity filtering is key to the model's enhancement. Further analyses
+confirm the model's resilience to variations in the filtering proportion
+and indicate that focal loss is not universally advantageous. Code,
+hyper-parameters and outcomes are all freely available.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -58,105 +58,107 @@ semi-supervised learning
 \end{IEEEkeywords}
 
 \section{Introduction}
-Online review and e-commerce platforms lose revenue and user trust to
-fraudulent accounts. Because fraudsters deliberately mimic benign behavior
-(\emph{camouflage})~\cite{DBLP:conf/kdd/HooiSBSSF16}, purely feature-based
-detectors are easily evaded. Modeling users, reviews, and products as a graph
-and applying graph neural networks (GNNs) has therefore become a dominant
-paradigm; deep graph anomaly detection more broadly is surveyed
-in~\cite{DBLP:journals/tkde/MaWXYZSXA23}. Two challenges are central: (1)
-extreme class imbalance between fraudsters and benign users, and (2)
-camouflage along both feature and relation dimensions. This project studies
-GNN-based fraud detectors that explicitly address these challenges.
+Fraudulent accounts harm both the finances and reputation of online review
+and e-commerce sites. To avoid detection, fraudsters carefully imitate
+non-fraudsters (\emph{camouflage})~\cite{DBLP:conf/kdd/HooiSBSSF16}. Pure
+feature-based detection is thus easily circumvented. Users, reviews and
+items can be expressed as a graph and GNNs applied. In general, deep graph
+anomaly detection has been reviewed
+in~\cite{DBLP:journals/tkde/MaWXYZSXA23}. Two key issues in fraud detection
+are (1) the severe imbalance in numbers between fraudulent and
+non-fraudulent users and (2) camouflage, which occurs in both the feature
+and relational domains. Here we investigate GNNs for fraud detection, and
+how they specifically address these problems.
 
-Concretely, this report makes three contributions. First, it surveys
-representative graph-based fraud detection methods from top venues and
-organizes them along the two challenges above (Section~II). Second, it
-develops a simple imbalance-aware GNN that replaces CARE-GNN's
-reinforcement-learning neighbor selector with a fixed, label-supervised
-similarity filter (Section~IV). Third, it evaluates the model on two public
-benchmarks and uses controlled experiments to simplify it: balanced sampling
-and focal loss are tested but not retained, while multi-seed ablations,
-keep-ratio sensitivity, and an interaction study isolate the contributions
-of the remaining components (Section~V).
+Our report's contributions are as follows. Section~II reviews
+representative works from leading venues and categorises them according to
+the above issues. Section~IV presents a straightforward imbalance-aware
+multi-relation GNN. We replace CARE-GNN's reinforcement learning (RL)
+neighbour sampler with a static, label-supervised similarity filter.
+Lastly, Section~V presents model evaluation on two public data sets and
+refines it via experimentation. Although balanced sampling and focal loss
+were investigated, neither provided a consistent benefit. Multi-seed
+ablation, keep-ratio analysis and an interaction investigation are used to
+ascertain the individual contributions of the remaining elements.
 
 \section{Related Work}
-\subsection{Graph-based Fraud Detection without Deep Learning}
-A long line of work detects fraud through purely structural signals:
-groups of fraudulent accounts act in lockstep, creating unusually dense
-blocks in the adjacency matrix of, e.g., a user--product review graph.
-Density-based detectors exploit exactly this signal, but fraudsters
-evade them through \emph{camouflage}: adding edges to honest, popular
-targets so as to ``look normal.'' FRAUDAR~\cite{DBLP:conf/kdd/HooiSBSSF16}
-is the representative method of this family. It detects dense subgraphs
-with a greedy, near-linear-time algorithm whose suspiciousness metric is
-designed to be robust to camouflage edges, and it provides provable,
-data-dependent bounds on the amount of fraud that can remain
-undetected on a given graph. In experiments, FRAUDAR detected injected
-fraud on a Twitter graph with high accuracy even under camouflage, where
-earlier density-based methods fail. Such methods are scalable and effective,
-but they ignore node features and the (scarce) available labels, which
-limits their accuracy on attributed graphs.
+\subsection{Non-deep Graph-based Fraud Detection}
+Many methods identify fraud solely from structural information. Fraudulent
+accounts often co-operate, forming highly dense sub-graphs within a graph
+such as that of users and their product reviews. Density-based fraud
+detectors capitalise on this, yet fraudsters can bypass them through
+camouflage. They connect to reputable popular nodes to `blend in'.
+FRAUDAR~\cite{DBLP:conf/kdd/HooiSBSSF16} is a prototypical example of this
+type of method. It identifies high-density sub-graphs using a fast,
+approximately linear-time greedy algorithm. The model is designed to be
+resilient to camouflaged connections. Furthermore, it offers theoretical
+guarantees on the maximum volume of fraud that can go undetected on a graph.
+FRAUDAR successfully found injected fraud on a Twitter graph even when
+camouflage was present, in contrast to previous density-based approaches.
+Although such methods are both scalable and effective, they do not utilise
+node features and are ignorant of (limited) node labels, and so suffer in
+terms of accuracy on attributed graphs.
 
 \subsection{Deep Graph Anomaly Detection}
-Ma et al.~\cite{DBLP:journals/tkde/MaWXYZSXA23} systematize deep learning
-approaches to graph anomaly detection, organizing methods by the
-anomalous object they target (node, edge, subgraph, or graph level) and
-by architecture. Their survey highlights two challenges that are central
-to fraud detection and to this work: (1) extreme \emph{class imbalance},
-since anomalies are by definition rare, and (2) \emph{camouflage}, since
-adversarial anomalies deliberately resemble normal instances. Fraud
-detection on review or transaction networks corresponds to node-level
-anomaly detection on attributed, multi-relation graphs under
-semi-supervision --- the setting adopted by all methods below.
+Ma et al.~\cite{DBLP:journals/tkde/MaWXYZSXA23} categorise deep
+learning-based graph anomaly detection methods according to both the type of
+graph element being analysed (node, edge, subgraph or graph-wide) and the
+chosen architecture. As highlighted in this review, two important issues for
+fraud detection are (1) the highly imbalanced nature of anomalies since, by
+definition, they are rare; and (2) camouflage as adversarial anomalies strive
+to resemble legitimate elements. Review and/or transaction networks' fraud
+detection equates to semi-supervised, attributed and multi-relation
+node-level anomaly detection. All the following methods conform to this
+scenario.
 
 \subsection{GNN-based Fraud Detectors}
-Graph neural networks (GNNs) detect fraudulent nodes by aggregating
-neighborhood information. SemiGNN~\cite{DBLP:conf/icdm/WangQL0JWFYZY19}
-is a semi-supervised graph attentive network developed for
-financial fraud detection at payment-platform scale: it organizes each
-node's neighborhood into multiple views, applies hierarchical attention
-(node-level attention within a view, then view-level attention across
-views), and exploits unlabeled nodes through a graph-regularized
-semi-supervised loss that pulls together embeddings of adjacent nodes.
-This semi-supervision is essential in practice, since labeled fraudsters
-are scarce and expensive to obtain.
+GNNs detect fraud by analysing a node's neighbourhood.
+SemiGNN~\cite{DBLP:conf/icdm/WangQL0JWFYZY19} is a semi-supervised graph
+attentional network developed for large-scale financial fraud detection. It
+partitions a node's neighbours into various views, and employs hierarchical
+attention: first attention is applied within a view (at the node level), and
+then between views. Unlabelled nodes are utilised via a graph-regularised
+semi-supervised loss that encourages neighbouring nodes' embeddings to
+align. Semi-supervision is particularly valuable in practice as obtaining
+and labelling fraudulent nodes is both limited and costly.
 
-CARE-GNN~\cite{DBLP:conf/cikm/DouL0DPY20} directly targets camouflage,
-distinguishing \emph{feature camouflage} (fraudsters craft feature vectors
-similar to benign users) and \emph{relation camouflage} (fraudsters link to
-benign entities). It introduces a label-aware similarity measure to identify
-informative neighbors, uses reinforcement learning (RL) to adapt a
-per-relation filtering threshold, and aggregates the filtered neighborhoods
-relation-wise. CARE-GNN also released the YelpChi and Amazon fraud
-benchmarks used in this study, on which it clearly outperforms vanilla GCN
-and GAT. Its main drawbacks are the cost and instability of the RL-based
-selector and that class imbalance is handled only implicitly.
+CARE-GNN~\cite{DBLP:conf/cikm/DouL0DPY20} directly tackles camouflage. It
+distinguishes between feature camouflage (fraudsters fabricate feature
+vectors akin to those of non-fraudsters) and relational camouflage
+(fraudsters connect to non-fraudulent entities). It defines a label-aware
+similarity function for determining informative neighbours. Reinforcement
+learning (RL) is then used to dynamically alter the relation-specific
+filtering threshold. Relation-wise neighbour aggregation is then executed.
+CARE-GNN also published the YelpChi and Amazon fraud data sets upon which we
+base our experiments. It outperforms both vanilla GCN and GAT significantly
+on these. However, the RL neighbour sampler is expensive and unstable to
+employ, and class imbalance is only implicitly addressed.
 
 \subsection{Imbalance-aware Graph Learning for Fraud Detection}
-Fraudsters typically constitute well under 15\% of nodes, so naive GNN
-training is dominated by the majority class. PC-GNN~\cite{DBLP:conf/www/LiuAQCFYH21}
-addresses this with a ``pick and choose'' strategy: a label-balanced
-sampler \emph{picks} a balanced subset of labeled nodes for each training
-step, and a neighborhood sampler \emph{chooses} neighbors by thresholding
-feature-space distances per relation, so that aggregation uses a balanced
-and informative neighborhood. It reports consistent gains on the YelpChi
-and Amazon benchmarks under skewed label distributions. A complementary,
-architecture-agnostic line of work handles imbalance at the loss level
-with class-weighted or focal objectives; we adopt a class-weighted
-cross-entropy in this work and study how it interacts with sampling-level
-corrections.
+With fraudsters generally representing less than 15\% of nodes, naive GNN
+training is overwhelmingly influenced by the majority class.
+PC-GNN~\cite{DBLP:conf/www/LiuAQCFYH21} combats this by implementing a `pick
+and choose' sampling strategy. Firstly, a label-balanced sampler is used to
+select a balanced subset of labelled nodes for each training epoch.
+Secondly, a neighbour sampler filters neighbours by relation-specific
+feature-space distance. Consequently, a balanced and informative
+neighbourhood is used for aggregation. Under label-skewed scenarios, PC-GNN
+consistently improves performance on both the YelpChi and Amazon data sets.
+Alongside sampling, another approach to addressing imbalance is to
+incorporate class-weighted or focal loss functions. Here we apply
+class-weighted cross-entropy. We investigate how this interacts with
+sampling correction.
 
 \subsection{Summary and Positioning}
-Table~\ref{tab:methods} contrasts the surveyed methods along the two
-challenges identified above. FRAUDAR handles camouflage but ignores features
-and labels; CARE-GNN handles camouflage with an RL selector; PC-GNN addresses
-imbalance through sampling. Our starting point combines a fixed,
-label-supervised similarity filter in the spirit of CARE-GNN with
-PC-GNN-style balanced neighborhood sampling and a class-weighted objective.
-Rather than assuming that every added mechanism helps, we ablate each one.
-The final model retains the similarity filter and class-weighted objective,
-but removes the balanced sampler after finding no measurable gain.
+Table~\ref{tab:methods} compares the reviewed methods with respect to the
+above issues. Whilst FRAUDAR is camouflage-aware, it does not consider
+features or labels. CARE-GNN is camouflage-aware and utilises an RL sampler.
+PC-GNN tackles imbalance via sampling. We initially combine a static,
+label-supervised similarity filter (as in CARE-GNN) with PC-GNN's balanced
+sampling and class-weighted objective. Rather than presuming that all added
+elements are beneficial, we conduct ablation experiments. Our final model
+continues to utilise similarity filtering and class weighting, but dispenses
+with the balanced sampler as it was determined to be superfluous.
 
 \begin{table}[t]
 \centering
@@ -175,28 +177,29 @@ PC-GNN~\cite{DBLP:conf/www/LiuAQCFYH21} & WWW'21 & no & yes \\
 \end{tabular}
 \end{table}
 
-\section{Problem Definition}
-Let $G = (\mathcal{V}, \mathcal{E}, \mathbf{X})$ be an attributed graph with
-node set $\mathcal{V}$, edge set $\mathcal{E}$, and node feature matrix
-$\mathbf{X} \in \mathbb{R}^{|\mathcal{V}| \times d}$. In our benchmarks the
-graph is multi-relation: $\mathcal{E}$ is the union of relation-specific
-edge sets $\mathcal{E}_1, \dots, \mathcal{E}_R$ ($R = 3$). Each node
-$v \in \mathcal{V}$ has a label $y_v \in \{0, 1\}$ ($1$ = fraudster), of which
-only a small labeled subset $\mathcal{V}_L \subset \mathcal{V}$ is observed,
-with $|\{v : y_v = 1\}| \ll |\{v : y_v = 0\}|$ (class imbalance). The task is
-\emph{semi-supervised node classification}: learn
-$f : \mathcal{V} \rightarrow [0, 1]$ from $G$ and $\mathcal{V}_L$ that ranks
-fraudulent nodes above benign ones on the unlabeled nodes.
+\section{Problem Formulation}
+An attributed graph is defined as $G = (\mathcal{V}, \mathcal{E},
+\mathbf{X})$, where $\mathcal{V}$ is the set of nodes, $\mathcal{E}$ the set
+of edges and $\mathbf{X} \in \mathbb{R}^{|\mathcal{V}| \times d}$ the matrix
+of node attributes. Our data sets are multi-relation. Specifically,
+$\mathcal{E}$ is the union of relation-specific edge sets
+$\mathcal{E}_1, \dots, \mathcal{E}_R$ ($R = 3$). Each node
+$v \in \mathcal{V}$ has a label $y_v \in \{0, 1\}$, where 1 indicates fraud.
+Of the nodes in $\mathcal{V}$, only a small subset $\mathcal{V}_L$ is
+labelled. Moreover, the number of 1s is vastly smaller than the number of 0s
+(class imbalance). Semi-supervised node classification is undertaken to
+learn a function $f : \mathcal{V} \rightarrow [0, 1]$ from $G$ and
+$\mathcal{V}_L$, so as to prioritise fraudulent nodes in the unlabelled
+nodes.
 
 \section{Proposed Method}
-Our final model, denoted \textbf{Ours-v2}, is an imbalance-aware
-multi-relation GNN with two neural components: (A) camouflage-resistant
-neighbor filtering and (B) relation-wise attention aggregation and fusion.
-A class-weighted classification objective addresses label imbalance. The
-original model also contained a PC-GNN-style balanced sampler, but our
-ablations showed that it was redundant; we therefore describe the final
-architecture first and then explain the simplification.
-Figure~\ref{fig:architecture} summarizes the complete pipeline.
+Our final model (Ours-v2) is a multi-relation, imbalance-aware GNN. It
+comprises two sub-models: (A) camouflage-robust neighbour filtering and (B)
+relation-wise aggregation and fusion. Class-weighted cross-entropy addresses
+class imbalance. As well as these, our original model also contained a
+PC-GNN-style sampler. Yet our ablations showed this to be redundant. We first
+explain our final model and then discuss the reason for omitting the sampler.
+Figure~\ref{fig:architecture} summarises our overall workflow.
 
 \begin{figure*}[t]
 \centering
@@ -220,30 +223,31 @@ to bound computation and memory.}
 \label{fig:architecture}
 \end{figure*}
 
-\subsection{Camouflage-Resistant Neighbor Filtering}
-Following CARE-GNN~\cite{DBLP:conf/cikm/DouL0DPY20}, we assume camouflaged
-neighbors are feature-wise dissimilar to the center node. A shared linear
-projection first maps the input features to embeddings \(\mathbf{H}\), with
-\(\mathbf{h}_u\in\mathbb{R}^{d}\) for node \(u\). For each relation \(r\), a
-two-layer MLP \(\phi_r\) scores the similarity between the center node \(u\)
-and neighbor \(v\):
+\subsection{Camouflage-robust Neighbour Filtering}
+As in CARE-GNN~\cite{DBLP:conf/cikm/DouL0DPY20}, we assume that a centre
+node's camouflaged neighbours are dissimilar to it in the feature space. An
+initial linear transformation is used to convert input features to embeddings
+$\mathbf{H}$, where $\mathbf{h}_u \in \mathbb{R}^{d}$ denotes the embedding
+for node $u$. For relation $r$, a two-layer MLP $\phi_r$ then quantifies the
+similarity between a centre and its neighbour:
 \begin{equation}
 s_r(u, v) = \sigma\!\left(\phi_r\big([\mathbf{h}_u \,\|\, \mathbf{h}_v]\big)\right).
 \end{equation}
-Instead of CARE-GNN's RL controller, we keep a fixed fraction \(\rho=0.5\)
-of each node's neighbors per relation (the top-scored ones), removing the RL
-training loop. Because hard top-\(k\) selection is non-differentiable,
-\(\phi_r\) receives no gradient from the classification loss. We therefore
-train it with binary cross-entropy \(\mathcal{L}_{\text{sim}}\) that predicts
-whether two endpoints have the same label. Only edges whose two endpoints
-belong to the training split contribute, preventing validation or test labels
-from influencing this supervision. At most 50{,}000 eligible edges per
-relation are sampled for this auxiliary calculation in each iteration.
+Rather than employing an RL controller as in CARE-GNN, our model statically
+retains the top-scoring $\rho = 0.5$ of a node's neighbours per relation.
+Thus there is no RL training process. As hard top-$k$ selection is
+non-differentiable, gradients from the classification loss are not propagated
+to $\phi_r$. Instead, we train this sub-model using a binary cross-entropy
+loss $\mathcal{L}_{\text{sim}}$ that predicts whether or not the endpoints of
+an edge share a label. Only edges in the training partition are considered,
+meaning that validation and test labels do not affect this. Up to 50{,}000
+suitable edges are sampled per relation in each iteration for this ancillary
+computation.
 
 \subsection{Relation-wise Aggregation and Fusion}
-For each retained edge, a learned relation-specific matrix \(\mathbf{A}_r\)
-transforms the neighbor embedding before computing a scaled dot-product
-score. The attention weights and relation embedding are
+A relation-specific transformation matrix $\mathbf{A}_r$ is applied to
+neighbour embeddings. Subsequently, a scaled dot product is used to calculate
+scores. The attention weights and relation embedding are defined as
 \begin{equation}
 \begin{aligned}
 \alpha_{uv}^{(r)} &= \mathrm{softmax}_{v}\!\left(
@@ -252,48 +256,38 @@ score. The attention weights and relation embedding are
 \alpha_{uv}^{(r)}\mathbf{h}_v.
 \end{aligned}
 \end{equation}
-where \(\hat{\mathcal{N}}_r(u)\) is the retained neighborhood. Unlike a
-graph convolution with fixed normalization, these weights let each center
-node assign different importance to different neighbors. A residual
-connection preserves the center node's own information,
-\(\tilde{\mathbf{h}}_u^{(r)}=\mathrm{ReLU}(\mathbf{h}_u^{(r)}+
-\mathbf{h}_u)\). A learned query vector \(\mathbf{q}\) then computes
+Here $\hat{\mathcal{N}}_r(u)$ is the filtered neighbourhood of $u$. In
+contrast to graph convolution, which uses fixed normalisation, this allows
+each centre node to weigh its neighbours differently. A residual connection
+ensures the centre node's information is preserved,
+$\tilde{\mathbf{h}}_u^{(r)}=\mathrm{ReLU}(\mathbf{h}_u^{(r)}+
+\mathbf{h}_u)$. Finally, a learnt query vector $\mathbf{q}$ is used to derive
 relation-fusion weights
-\(\gamma_u^{(r)}=\mathrm{softmax}_r(\mathbf{q}^{\top}
-\tilde{\mathbf{h}}_u^{(r)}/\sqrt{d})\), and the fused representation
-\(\sum_r\gamma_u^{(r)}\tilde{\mathbf{h}}_u^{(r)}\) is passed through dropout
-and a linear two-class classifier.
+$\gamma_u^{(r)}=\mathrm{softmax}_r(\mathbf{q}^{\top}
+\tilde{\mathbf{h}}_u^{(r)}/\sqrt{d})$. The relation-fused embedding
+$\sum_r\gamma_u^{(r)}\tilde{\mathbf{h}}_u^{(r)}$ is then processed by
+dropout and a linear two-class classifier.
 
-To bound computation, a node's retained neighborhood is capped at 32 edges.
-In the final model this cap uses uniform sampling without replacement during
-training and a deterministic subset during evaluation. It is distinct from
-the removed fraud-boosted sampler: it does not use node labels or attempt to
-rebalance classes.
+To manage computational resources, a node is restricted to a maximum of 32
+edges in its filtered neighbourhood. During training, uniform sampling
+without replacement is used. Evaluation is carried out deterministically.
+This differs from the now omitted fraud-boosted sampler as it does not
+involve node labels and does not attempt to rebalance classes.
 
 \subsection{Training Objective}
-The classifier uses normalized inverse-frequency class weights computed only
-from the training labels. For class \(c\) with training count \(n_c\), its
-weight is \(n_{\text{train}}/(2n_c)\). The total objective is
+Class weights are derived from the training labels and are normalised inverse
+frequencies. For class $c$, if it occurs $n_c$ times in the training data
+then its weight is $n_{\text{train}}/(2n_c)$. The overall training objective
+is:
 \begin{equation}
 \mathcal{L} = \mathcal{L}_{\text{CE}}^{w} + \lambda \,
 \mathcal{L}_{\text{sim}}, \qquad \lambda = 0.1.
 \end{equation}
-Adam updates the feature projection, similarity MLPs, attention parameters,
-and classifier jointly under this combined objective. Model selection uses
-validation AUROC; the test split is evaluated only after restoring the best
-validation checkpoint.
+Adam is used to optimise the feature projection, similarity MLPs, attention
+and classifier together. Validation AUROC is used for model selection. Test
+partition assessment is conducted solely after loading the best validation
+checkpoint.
 
-\subsection{Why the Final Model Removes Balanced Sampling}
-The original model followed PC-GNN by assigning known-fraud training
-neighbors a total sampling weight of 5, compared with 1 for other neighbors,
-and drawing at most 32 neighbors without replacement using
-Efraimidis--Spirakis keys. The intent was to expose each center node to more
-minority-class information. However, removing this fraud bias changed AUROC
-by less than 0.001 on both datasets in three-seed comparisons. Ours-v2
-therefore removes the label-dependent sampler while retaining the
-label-independent degree cap. This reduces stochasticity, simplifies the
-model interface, and avoids using labels during neighborhood construction
-without sacrificing predictive performance.
 
 \section{Experiments}
 \subsection{Datasets}
@@ -334,27 +328,26 @@ We compare the final model against two baselines: a two-layer
 \textbf{SemiGNN}~\cite{DBLP:conf/icdm/WangQL0JWFYZY19}, adapted from its
 original payment-network setting to the feature-based multi-relation
 benchmarks. All models use hidden dimension 64, Adam with learning rate 0.01,
-100 epochs, and class-weighted cross-entropy; the best checkpoint by
-validation AUROC is evaluated on the test split. We report AUROC, AUPRC,
-F1-macro, and Recall@100, the standard metrics for this
-benchmark~\cite{DBLP:conf/cikm/DouL0DPY20,DBLP:conf/www/LiuAQCFYH21}, as
-mean $\pm$ sample standard deviation over three training seeds (1, 7, 42).
-All experiments run on CPU; a full training run takes 15--60 minutes
-depending on the model and dataset. The results file contains 52 runs across
-the main comparison, ablations, interaction study, sensitivity analysis, and
-loss comparison.
+100 epochs, and class-weighted cross-entropy. Mean $\pm$ sample standard
+deviation across three training seeds (1, 7, 42) is reported for AUROC,
+AUPRC, F1-macro and Recall@100, which are standard evaluation metrics for
+this benchmark~\cite{DBLP:conf/cikm/DouL0DPY20,DBLP:conf/www/LiuAQCFYH21}.
+All experiments are conducted on CPU. Depending on the model and data set, a
+full training run takes 15--60 minutes. The results file includes 52 runs for
+the main comparison, ablation, interaction, sensitivity and loss
+investigations.
 
 \subsection{Main Results}
-Table~\ref{tab:main} shows the main results for the final model without
-fraud-boosted sampling. Both relation-aware models substantially outperform GCN on YelpChi,
-where GCN remains close to random at 0.5850 AUROC, confirming that flat
-homophily-based aggregation is poorly suited to this camouflaged setting.
-Ours-v2 is the best on every YelpChi metric: compared with SemiGNN, it gains
-$5.3$ AUROC points and $15.6$ F1-macro points. On Amazon, SemiGNN retains
-better AUROC and AUPRC, while Ours-v2 achieves the best F1-macro. The final
-model therefore does not dominate every baseline on every dataset; instead,
-the results show a dataset-dependent trade-off between ranking quality and
-argmax decision quality.
+Table~\ref{tab:main} presents the main results of our final model (without
+fraud-boosted sampling). Both relation-aware models greatly outperform GCN on
+YelpChi. GCN is largely indistinguishable from random with AUROC 0.5850,
+demonstrating the unsuitability of basic homophilic aggregation for this
+camouflaged data set. Our model is the best for all YelpChi assessment
+criteria. Compared to SemiGNN it has a 5.3-point AUROC advantage and
+15.6-point F1-macro benefit. On Amazon, whilst SemiGNN maintains superior
+AUROC and AUPRC, Ours-v2 has the best F1-macro. Therefore, our model does not
+outperform all baselines on all data sets. Instead, there is a
+dataset-specific trade-off between ranking and argmax quality.
 
 \begin{table*}[t]
 \centering
@@ -387,30 +380,32 @@ bars show sample standard deviations over training seeds 1, 7, and 42.}
 \label{fig:main-results}
 \end{figure*}
 
-\paragraph{Ranking versus decision quality}
-AUROC and AUPRC evaluate the ordering of nodes by fraud score, whereas
-F1-macro evaluates the binary argmax decisions and gives equal weight to each
-class. This distinction explains why a variant can retain high AUROC while
-losing F1-macro: it still ranks many fraudsters near the top but chooses a
-poor operating point. Recall@100 instead measures the fraction of all test
-fraud nodes contained in an investigator's first 100 candidates. Its maximum
-depends on how many positives are present: only 0.03744 on YelpChi (2{,}671
-test positives) but 0.30395 on Amazon (329 positives). Ours-v2 reaches 0.0342
-and 0.3009, respectively, close to both upper bounds. Recall@100 values
-should therefore not be compared directly across datasets.
+\paragraph{Ranking and decision quality}
+AUROC and AUPRC assess a model's ability to order nodes by their fraud score.
+By contrast, F1-macro evaluates binary argmax outputs and assigns equal
+importance to both classes. Hence it is possible for a model to maintain a
+high AUROC but under-perform in terms of F1-macro as it may still effectively
+rank many fraudulent nodes, albeit with an inferior operating point.
+Recall@100 reflects how many of an investigator's top 100 candidate test
+nodes are actually fraudulent. Maximum Recall@100 depends on the number of
+positives. On YelpChi there are 2{,}671 test positives so the maximum is low
+(0.03744). Conversely, with only 329 Amazon test positives, the corresponding
+maximum is much greater (0.30395). Ours-v2 achieves 0.0342 and 0.3009, both
+close to these respective maxima. Note that cross-dataset Recall@100
+comparison is thus inappropriate.
 
 \subsection{Ablation Study}
-Table~\ref{tab:ablation} reports three-seed ablations. ``Original'' contains
-both similarity filtering and fraud-boosted sampling;
-``w/o similarity'' removes the similarity MLPs and their auxiliary loss;
-``w/o fraud sampler'' removes only the fraud bias while retaining the degree
-cap. Removing similarity reduces YelpChi AUROC from 0.8542 to 0.8153 and
-F1-macro from 0.6919 to 0.6305. On Amazon, it slightly raises AUROC but
-reduces F1-macro from 0.9037 to 0.7706: ranking remains strong, but the
-classifier's binary decisions deteriorate. By contrast, removing the fraud
-sampler changes AUROC by less than 0.001 on both datasets. The independent
-Ours-v2 runs confirm that the simplified configuration matches the original
-within seed variation.
+Results for three seeds are shown in Table~\ref{tab:ablation}. The `Original'
+entry includes similarity filtering and fraud-boosted sampling. `w/o
+similarity' excludes similarity MLPs and their ancillary loss. `w/o fraud
+sampler' only omits the fraud bias, but retains the degree limit. Suppressing
+similarity causes YelpChi AUROC and F1-macro to fall to 0.8153 and 0.6305
+from 0.8542 and 0.6919. On Amazon, AUROC is marginally increased but F1-macro
+is reduced to 0.7706 from 0.9037. Thus, although ranking remains strong, the
+model's binary decision quality is compromised. By contrast, eliminating the
+fraud sampler has little effect on either dataset's AUROC ($<0.001$).
+Furthermore, independent Ours-v2 runs verify that the streamlined model is in
+line with the original in terms of seed-to-seed variation.
 
 \begin{table}[t]
 \centering
@@ -437,30 +432,34 @@ within seed variation.
 \end{tabular}
 \end{table}
 
-\subsection{Interaction of Imbalance Mechanisms}
-To test whether balanced sampling is redundant with class-weighted training,
-we ran a $2 \times 2$ study crossing fraud-boosted sampling and class weights.
-With class weights disabled, the sampler still changes AUROC by at most
-$0.2$ points on both datasets. On YelpChi, removing class weights from the
-original model collapses seed-42 F1-macro from 0.694 to 0.461 while AUROC
-decreases much less, from 0.856 to 0.838. The model can therefore rank
-suspicious nodes reasonably well while making poor binary decisions for the
-minority class. On Amazon, disabling weights does not produce the same F1
-collapse, showing that the benefit of reweighting is dataset-dependent.
-Together with the multi-seed ablation, this study supports retaining class
-weights but not the fraud-boosted sampler.
+\subsection{Interactions between Imbalance Mechanisms}
+To investigate whether balanced sampling is superfluous when class weighting
+is used, we conducted a $2 \times 2$ investigation of fraud-boosted sampling
+and class weights. Even without class weights, the sampler still only affects
+both data sets' AUROCs by up to 0.2 points. On YelpChi, removing class weights
+from the original model severely impacts its seed-42 F1-macro (dropping to
+0.461 from 0.694), yet AUROC is comparatively little affected (falling to
+0.838 from 0.856). Consequently, the model can still effectively rank suspect
+nodes but produces poor minority-class binary decisions. On Amazon, however,
+deactivating class weights does not lead to such a dramatic F1 deterioration,
+and so the value of class reweighting appears to be data set dependent.
+Alongside the multi-seed ablation, this therefore substantiates that class
+weighting should be maintained, but that the fraud-boosted sampler should be
+omitted.
 
-\subsection{Keep-Ratio Sensitivity}
-Table~\ref{tab:rho} examines $\rho\in\{0.25,0.5,0.75,1.0\}$ using seed 42.
-YelpChi AUROC stays within 0.8533--0.8578, although F1-macro is more
-sensitive at $\rho=0.25$. Amazon obtains its best AUROC at $\rho=1.0$, but
-with lower F1-macro. Setting $\rho=1.0$ keeps every neighbor while retaining
-the similarity MLPs and their auxiliary supervision, so it is not equivalent
-to the ``w/o similarity'' ablation. This distinction suggests that
-similarity-supervised representation learning contributes beyond hard edge
-removal. We keep $\rho=0.5$ as the predefined setting; this post-hoc test-set
-analysis is reported as sensitivity evidence, not used to select a separate
-best test configuration for each dataset.
+\subsection{Keep-ratio Analysis}
+Table~\ref{tab:rho} displays results for different keep-ratios
+$\rho\in\{0.25,0.5,0.75,1.0\}$, again for seed 42. AUROC is unaffected within
+the range 0.8533--0.8578. Yet F1-macro is more sensitive to $\rho$,
+particularly for $\rho = 0.25$. Amazon achieves its best AUROC for
+$\rho = 1.0$, but this comes at the expense of F1-macro. With $\rho = 1.0$,
+all neighbours are retained and similarity MLPs and their ancillary
+supervision continue to be used. So this is not analogous to the `w/o
+similarity' ablation. This suggests that similarity-supervised representation
+learning affords value in addition to simple edge pruning. We continue to use
+$\rho = 0.5$ as our predefined value. This post-hoc test-set analysis is
+reported as sensitivity evidence, not used to select a separate best test
+configuration for each dataset.
 
 \begin{table}[t]
 \centering
@@ -485,14 +484,16 @@ best test configuration for each dataset.
 \end{tabular}
 \end{table}
 
-\subsection{Class-Weighted CE versus Focal Loss}
-We also tested focal loss~\cite{lin2017focal} with focusing parameter
-$\gamma=2$, retaining the same class weights. Focal loss down-weights easy
-examples and emphasizes harder ones. Table~\ref{tab:focal} shows that it
-reduces all three YelpChi metrics and increases variability. On Amazon it
-gives small average improvements, but these do not establish a consistent
-advantage across datasets. We therefore retain class-weighted CE for the
-final model rather than selecting different losses based on test results.
+\subsection{Class-Weighted Cross-Entropy versus Focal Loss}
+Alongside class weighting, we also investigated focal
+loss~\cite{lin2017focal} with $\gamma=2$. This down-weights easy examples and
+places greater emphasis on harder ones. As shown in Table~\ref{tab:focal},
+focal loss detracts from all YelpChi assessment metrics and also increases
+variability. On Amazon, there are only minor average gains. However, these
+are not consistently positive across data sets. Consequently, we elect to
+continue using class-weighted cross-entropy for our final model. Rather than
+choosing differing losses according to test outcomes, we do not switch
+between them.
 
 \begin{table}[t]
 \centering
@@ -515,15 +516,16 @@ final model rather than selecting different losses based on test results.
 \end{tabular}
 \end{table}
 
-\subsection{Model Complexity and Computational Considerations}
-Table~\ref{tab:complexity} counts trainable parameters using the actual input
-dimensions of each dataset. Ours-v2 and SemiGNN have similar parameter counts,
-while removing the similarity component eliminates approximately 25{,}000
-parameters. GCN is substantially smaller but performs poorly on YelpChi,
-showing that the added relation-aware parameters are associated with the
-observed improvement. Parameter count alone, however, does not determine
-runtime: relation models score and aggregate millions of edges, whereas GCN
-uses PyTorch Geometric's sparse convolution directly.
+\subsection{Model Complexity and Computational Factors}
+The number of model parameters is tabulated in Table~\ref{tab:complexity}
+using the true input dimensions of each data set. Ours-v2 and SemiGNN have
+comparable parameter numbers. Excluding similarity reduces the parameter
+count by approximately 25{,}000. GCN is considerably smaller but performs
+poorly on YelpChi. Thus the added relation-aware parameters seem to correlate
+with the observed model enhancement. Nonetheless, parameter quantity is not
+the sole determinant of running time. As relation models assess and aggregate
+millions of edges, this exceeds the direct sparse convolution operation
+within PyTorch Geometric that GCN utilises.
 
 \begin{table}[t]
 \centering
@@ -541,86 +543,93 @@ Ours-v2          & 39{,}557 & 39{,}109 \\
 \end{tabular}
 \end{table}
 
-All models use full-batch training. Edge scoring and aggregation are divided
-into chunks of at most one million edges to avoid materializing every edge
-embedding simultaneously. Removing fraud-boosted sampling avoids generating
-label-dependent random weights and keys, but the degree cap and top-$k$
-operations remain; we therefore do not claim that Ours-v2 changes the
-asymptotic cost. Its practical advantage is a simpler label interface and
-identical measured accuracy, not a demonstrated large speedup.
+All models are trained in full-batch mode. Scoring and aggregation are divided
+into batches of at most one million edges to prevent simultaneous storage of
+all edge embeddings. As the fraud-boosted sampler is no longer used, there is
+no requirement to generate label-dependent random weights and keys. Despite
+this, the degree limit and top-$k$ processes are maintained. Therefore, we do
+not assert that Ours-v2 alters the asymptotic running time. Rather, the main
+practical benefit of our model is its simplified labelling interface and
+comparable accuracy.
 
 \subsection{Discussion}
-\paragraph{What the evidence supports}
-The experiments support three conclusions within these benchmarks. First,
-relation-aware processing is preferable to flattening all edges into a GCN,
-most clearly on YelpChi. Second, the similarity component is useful, but its
-benefit cannot be attributed solely to deleting edges: keeping all neighbors
-at $\rho=1$ preserves competitive YelpChi performance, whereas removing the
-similarity MLPs and their supervision does not. The auxiliary loss also
-updates the shared feature projection, so representation learning is a
-plausible part of the gain. Third, simplification is empirically justified.
-The original and final models have effectively equal means across seeds,
-making the fraud-boosted sampler unnecessary complexity here.
+\paragraph{Evidence for}
+Our experiments demonstrate that (1) relation-aware processing is preferable
+to flattening edges for GCN processing, particularly on YelpChi; (2)
+similarity is beneficial, yet the benefit is not solely attributable to edge
+pruning as maintaining all neighbours ($\rho = 1$) still yields competitive
+YelpChi performance. Further, as the ancillary loss also updates the shared
+feature projection, representation learning is a plausible source of value
+addition; and (3) simplifying the model is indeed justified. The original and
+final models essentially exhibit the same seed-wise mean. Therefore, the
+fraud-boosted sampler is unwarranted in this context.
 
-\paragraph{What the negative results do not establish}
-These runs do not show that PC-GNN-style sampling or focal loss is ineffective
-in general. Our sampler is a simplified adaptation, the tested fraud weight
-and degree cap are only one configuration, and both datasets have fixed
-splits. Likewise, the focal-loss result covers $\gamma=2$ with class weights,
-not the full space of weighting and focusing settings. The appropriate claim
-is therefore narrower: neither mechanism provided a consistent benefit under
-the tested protocol, so neither belongs in the final course-project model.
+\paragraph{Evidence against}
+These experiments do not prove that PC-GNN-style sampling and focal loss are
+universally ineffective. Our sampler is a simplified version of PC-GNN's. In
+addition, only one combination of fraud weight and degree limit was
+investigated. Moreover, both data sets were subjected to the same transductive
+split. Likewise, the focal loss analysis related to one $\gamma$ value
+($\gamma = 2$) and class weighting. The full space of weighting and focusing
+options was not explored. Therefore, the correct conclusion is that neither
+mechanism was found to be universally beneficial under our experimental
+protocol. Consequently, neither should be included in our final course
+project model.
 
-\paragraph{Operational interpretation}
-A high AUROC does not automatically yield good fraud/not-fraud decisions.
-The Amazon no-similarity ablation illustrates this clearly: its AUROC is
-slightly higher, but F1-macro falls by more than 13 points. A moderator using
-only a ranked queue may experience the model differently from an automatic
-blocking system using argmax decisions. The near-bound Recall@100 values are
-promising for triage on these fixed test sets, but real use would still
-require probability calibration, an operating threshold chosen from
-validation costs, and monitoring as fraud behavior changes.
+\paragraph{Practical implications}
+A high AUROC does not necessarily translate to high-quality fraud/not-fraud
+decisions. Indeed, the Amazon no-similarity ablation has a slightly higher
+AUROC but suffers from a greater than 13-point F1-macro decrement. A person
+moderating fraud using just a ranked list may perceive our model differently
+to an automated argmax-based blocking system. Although the near-optimal
+Recall@100 scores are promising for triaging on our fixed test sets, in
+practice probability calibration, determination of an operating point based
+on validation costs and ongoing monitoring for changing fraud behaviour would
+also be required.
 
-\subsection{Limitations and Threats to Validity}
-Several limitations bound the strength of these claims. First, both
-benchmarks concern review fraud and use one fixed transductive split; the
-reported standard deviations cover training randomness, not split or domain
-variation. Second, we compare against GCN and an adapted SemiGNN rather than
-official implementations of every surveyed method, so the results should not
-be read as a comprehensive leaderboard. Third, the keep-ratio study is a
-post-hoc test-set sensitivity analysis; validation-based tuning and a
-separate held-out confirmation would provide stronger evidence. Finally,
-full-batch transductive training on cleaned academic graphs does not evaluate
-temporal drift, adversarial adaptation, threshold calibration, inference
-latency, or deployment on a company's data. The system is therefore a
-research prototype, not a production fraud-detection service.
+\subsection{Limitations and Validity Threats}
+There are several factors that limit the strength of our findings. First,
+both data sets relate to review fraud. Further, only one transductive split
+was implemented. The standard deviations reflect training, not split or
+domain, variation. Secondly, we compared our model to GCN and a modified
+SemiGNN rather than official versions of all reviewed methods. Thus our
+results should not be interpreted as providing an exhaustive leaderboard.
+Thirdly, our keep-ratio analysis constitutes post-hoc test-set sensitivity
+analysis. Greater evidential strength could be obtained by validating and
+separately confirming models. Finally, full-batch transductive training on
+cleansed academic graphs does not assess temporal, adversarial adaptation,
+threshold calibration, or inference speed. Nor does it examine application to
+a company's data. Hence, our system is research-focused and should not be
+viewed as a production fraud detection tool.
 
 \subsection{Reproducibility}
-The code and complete CSV result log are available at
+Code and the full CSV results file are freely accessible at
 \url{https://github.com/ZamoRzgar/gnn-fraud-detection}. The implementation
-uses PyTorch and PyTorch Geometric. Dataset loaders record the exact split,
-and every training command appends its dataset, model, seed, loss, class
-weighting, auxiliary weight, and $\rho$ to the result log. A representative
-final run is:
+utilises PyTorch and PyTorch Geometric. Data loaders record the precise split.
+Each training command appends the relevant dataset name, model type, seed
+number, loss function, class weighting and ancillary weight, and $\rho$ value
+to the results log. An exemplar final training run is:
 \begin{center}
 \small\texttt{python -m src.train --dataset yelp --model ours\_v2 \\
 --rho 0.5 --seed 42 --epochs 100}
 \end{center}
-Best-validation checkpointing is performed in memory, and all 52 reported
-runs can be distinguished in the CSV without merging configurations.
+Best-validation checkpointing is conducted in memory. All 52 detailed runs
+can be differentiated in the CSV without needing to merge configurations.
 
 \section{Conclusion and Future Work}
-We surveyed representative graph-based fraud detection methods and developed
-a simple imbalance-aware multi-relation GNN. Its final form combines
-label-supervised similarity filtering, relation-wise attention, and
-class-weighted CE. Ours-v2 matches the original model while removing the
-ineffective fraud-boosted sampler, outperforms the tested baselines on
-YelpChi, and achieves the best Amazon F1-macro among the compared models.
-The experiments also show where the method does not help: SemiGNN retains
-better Amazon ranking metrics, and focal loss is not consistently better.
-Future work should evaluate additional data splits and domains, tune on
-validation data, compare with official CARE-GNN and PC-GNN implementations,
-and test inductive or temporal deployment before making practical claims.
+We reviewed representative graph-based fraud detection methods and developed
+a simple imbalance-aware multi-relation GNN. Our final model integrates
+label-supervised similarity filtering, relation attention and class-weighted
+cross-entropy. It is equivalent to our original model but without the
+ineffective fraud-boosted sampler. It outperforms investigated baselines on
+YelpChi. Further, it attains the best Amazon F1-macro score of those models.
+Our experiments also highlight areas where our method is not beneficial.
+Specifically, SemiGNN continues to have better Amazon ranking metrics and
+focal loss is not universally advantageous. Future work should explore
+additional data splits and domains. Models should be tuned using validation
+data. Comparisons should be made with official CARE-GNN and PC-GNN
+implementations. Inductive and/or temporal deployment should also be tested.
+Only then can practical claims for our model be made.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
