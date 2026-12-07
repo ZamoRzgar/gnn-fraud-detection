@@ -96,11 +96,14 @@
   the contrast is the punchline
 
 ## Slide 11 — Work done so far & next steps
-- Done: survey of 5 papers (KDD/ICDM/CIKM/WWW/TKDE), full implementation
-  (data loader, 3 models, metrics), 26 experiment runs, report draft in ICDM
-  LaTeX format, code on GitHub
-- Next: multi-seed ablations, hyperparameter tuning (sampling boost, class
-  weights), possibly a third dataset (Elliptic), final report (6 pages)
+- Read and summarized 5 research papers from top conferences in the field
+- Built the full system: loaded the two fraud datasets, implemented two
+  existing models for comparison, and built our own model
+- Ran 26 experiments — including removing parts of our model one at a time
+  to find out which parts actually help
+- Wrote a draft report in the required conference format (4 of 6 pages done)
+- All code and results are public on GitHub
+- Next: finish the remaining tests, polish the final 6-page report
 
 ## Slide 12 — Thank you / Questions
 - Contact email
